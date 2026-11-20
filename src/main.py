@@ -826,6 +826,19 @@ class PathFinder:
             self.v[i] += gv * (v[i] - self.v[i])
             self.v2[i] += gv * (v[i] - self.v2[i])
             self.p2[i] += dp
+        if A.disp_aid > 0 and not self.drag_on and self.ring_valid >= 0.8 * self.W:
+            # Handheld: a small, bounded pull toward (position one window ago + the network's displacement), weighted
+            # by the network's displacement uncertainty; large disagreements are ignored.
+            for i in range(3):
+                if not (math.isfinite(d[i]) and math.isfinite(sd[i]) and sd[i] <= A.disp_aid_sd_max):
+                    continue
+                inn = self.p_then[i] + d[i] - self.p[i]
+                if abs(inn) > A.disp_aid_gate:
+                    continue
+                c = A.disp_aid * A.disp_aid_ref ** 2 / (A.disp_aid_ref ** 2 + sd[i] ** 2) * inn
+                c = max(-A.disp_aid_max, min(A.disp_aid_max, c))
+                self.p[i] += c
+                self.p_raw[i] += c
         self.net_ok = True
 
     def net_usable(self):
@@ -1079,6 +1092,12 @@ def args(argv=None):
                     help="s; pull to the start while drag aiding is on (0 = same as --pos-tau)")
     ap.add_argument("--zp-tau-start", type=float, default=48.0,
                     help="s; drone mount: offline zero-phase pull to the start, time constant at the start (0 = off)")
+    ap.add_argument("--disp-aid", type=float, default=0.0,
+                    help="handheld: gain of a bounded pull toward the network's displacement (0 = off)")
+    ap.add_argument("--disp-aid-ref", type=float, default=0.35, help="m; reference displacement std")
+    ap.add_argument("--disp-aid-gate", type=float, default=1.2, help="m; ignore larger disagreements")
+    ap.add_argument("--disp-aid-max", type=float, default=0.03, help="m; largest correction per network update")
+    ap.add_argument("--disp-aid-sd-max", type=float, default=1.0, help="m; skip less certain displacements")
     ap.add_argument("--zp-drag-off1", type=float, default=-0.6,
                     help="m/s; drone, smoothing input only: offset removed from the first rotor-drag reading (0 = none)")
     ap.add_argument("--zp-drag-off2", type=float, default=-0.3,
